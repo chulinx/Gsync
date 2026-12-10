@@ -10,6 +10,8 @@
 PS5_HOST ?= ps5
 PS5_PORT ?= 9021
 
+.DEFAULT_GOAL := all
+
 SRCS := src/main.c src/json.c src/config.c src/httpd.c src/api.c
 UI := ../../crates/core/assets/ui.html
 UI_H := src/ui_html.h
