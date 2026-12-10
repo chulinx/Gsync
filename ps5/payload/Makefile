@@ -25,13 +25,9 @@ UI_H := src/ui_html.h
 HOSTBIN := gsync-ps5-host
 PS5ELF := gsync-ps5.elf
 
-# GCC 独有的截断告警在大量构造路径时噪声较大；clang 不认识这些开关
-GCC_WARN := $(shell if $(CC) -dM -E -x c /dev/null 2>/dev/null | grep -q __clang__; then :; \
-                else echo -Wno-format-truncation -Wno-stringop-truncation -Wno-format-overflow; fi)
-
 # 只使用 BLAKE3 的 portable 实现，保持跨平台与构建简单
 COMMON_CFLAGS := -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -O2 -pthread \
-                 -D_GNU_SOURCE $(GCC_WARN) \
+                 -D_GNU_SOURCE -Wno-format-truncation \
                  -I$(B3) -Ithird_party/jsmn \
                  -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 \
                  -DBLAKE3_NO_AVX512 -DBLAKE3_USE_NEON=0
