@@ -28,6 +28,9 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # 运行器镜像已自带 SDK，不再安装已下线的 "tools" 包
+          packages: "platform-tools"
 
       - name: 安装 SDK 组件与 NDK
         run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
