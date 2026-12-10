@@ -27,7 +27,7 @@ namespace GsyncHost
 
         internal static Process? StartDaemon()
         {
-            var exe = Path.Combine(AppContext.BaseDirectory, "gsync.exe");
+            var exe = Path.Combine(AppContext.BaseDirectory, "gsync-core.exe");
             if (!File.Exists(exe)) return null;
 
             var psi = new ProcessStartInfo(exe, "daemon --no-open")
