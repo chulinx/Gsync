@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gsync</title>
+<style>
+  :root { --bg:#f7f7f8; --card:#fff; --muted-bg:#f0f0f2; --text:#171717; --muted:#52525b;
+    --border:rgba(23,23,23,.12); --brand:#5b6cff; --brand-soft:#eceeff; --ok:#02743b; --warn:#b45309;
+    --danger:#e8463a; --warnbg:#fff7ed; --radius:10px; --radius-card:14px;
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+    --mono: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151515; --card:#1f1f1f; --muted-bg:#262626;
+    --text:#e5e5e5; --muted:#a1a1aa; --border:rgba(229,229,229,.14); --brand:#8b9bff;
+    --brand-soft:#1e2140; --ok:#32f08c; --warn:#f59e0b; --warnbg:#2a1f0e; } }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { background:var(--bg); color:var(--text); min-height:100vh;
+    padding-top:var(--sat);
+    font:14px/1.6 -apple-system,"PingFang SC",system-ui,sans-serif; }
+  [hidden] { display:none !important; }
+  button { font:inherit; border:1px solid var(--border); background:var(--card); color:var(--text);
+    border-radius:var(--radius); padding:8px 14px; cursor:pointer; white-space:nowrap; }
+  button:hover { border-color:var(--brand); color:var(--brand); }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button.primary:hover { color:#fff; opacity:.92; }
+  button:disabled { opacity:.55; cursor:default; }
+  input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--border);
+    border-radius:var(--radius); padding:8px 12px; min-width:0; }
+  input:focus, button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+  h1 { font-size:20px; margin:0; font-weight:600; }
+  h2 { font-size:15px; margin:0; font-weight:600; }
+  h3 { font-size:14px; margin:0; font-weight:600; color:var(--muted); }
+  code { font-family:var(--mono); font-size:12px; word-break:break-all; }
+  .shell { display:flex; min-height:100vh; }
+
+  /* 桌面：左侧栏 */
+  .side { display:none; width:220px; flex:0 0 220px; flex-direction:column; gap:18px;
+    padding:22px 16px; background:var(--muted-bg); border-right:1px solid var(--border);
+    position:sticky; top:0; height:100vh; }
+  .brand { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:600; padding:0 8px; }
+  .brand i { width:10px; height:10px; border-radius:50%; background:var(--brand); }
+  .side nav { display:flex; flex-direction:column; gap:4px; }
+  .nav { text-align:left; border:none; background:transparent; color:var(--muted);
+    padding:10px 12px; border-radius:var(--radius); }
+  .nav[aria-selected="true"] { color:var(--brand); background:var(--brand-soft); font-weight:600; }
+  .sidefoot { margin-top:auto; color:var(--muted); font-size:12px; padding:0 8px; line-height:1.7; }
+
+  /* 手机：底部 tab */
+  .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:10; display:flex; flex-direction:row;
+    gap:6px; padding:8px 12px calc(8px + var(--sab));
+    background:var(--bg); border-top:1px solid var(--border); }
+  .tabbar .nav { flex:1; text-align:center; padding:10px 0; }
+
+  main { flex:1; min-width:0; padding:20px 16px 96px; }
+  .topbar { margin-bottom:18px; }
+  .devlabel { color:var(--muted); font-size:12px; margin:2px 0 6px; }
+  .status { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+  .status .dot { width:9px; height:9px; border-radius:50%; background:var(--ok); flex:0 0 auto; }
+  .status .dot.warn { background:var(--warn); }
+  .status .dot.busy { animation:pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.35; } }
+  .status b { font-size:16px; font-weight:600; }
+  .status .meta { color:var(--muted); font-size:12px; }
+  #status { color:var(--muted); font-size:12px; min-height:18px; }
+
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .games { display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius-card);
+    padding:16px 18px; }
+  .ghead { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .gtitle { display:flex; align-items:center; gap:10px; min-width:0; }
+  .gtitle h2 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { font-size:12px; padding:1px 9px; border-radius:999px; border:1px solid var(--border);
+    color:var(--muted); white-space:nowrap; }
+  .badge.ok { color:var(--ok); border-color:var(--ok); }
+  .badge.warn { color:var(--warn); border-color:var(--warn); background:var(--warnbg); }
+  .row1 { display:flex; align-items:center; gap:8px; }
+  .namewrap { flex:1; min-width:0; display:flex; align-items:baseline; gap:8px; overflow:hidden; }
+  .namewrap h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gid { color:var(--muted); font:12px/1.4 var(--mono); flex:0 0 auto; max-width:45%;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .statusicon { width:26px; height:26px; padding:0; flex:0 0 auto; border:none; background:none;
+    display:inline-flex; align-items:center; justify-content:center; }
+  .statusicon svg { width:22px; height:22px; }
+  .statusicon.ok { color:var(--ok); }
+  .statusicon.warn { color:var(--warn); }
+  .statusicon.error { color:var(--danger); }
+  .icon { width:42px; height:42px; padding:0; flex:0 0 auto; display:inline-flex;
+    align-items:center; justify-content:center; color:var(--muted); background:transparent; }
+  .icon svg { width:20px; height:20px; }
+  .icon:hover { color:var(--brand); border-color:var(--brand); }
+  .icon.danger:hover { color:var(--danger); border-color:var(--danger); }
+  .metaline { margin-top:8px; color:var(--muted); font-size:12px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .tip { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; cursor:pointer;
+    background:var(--brand-soft); border-color:rgba(91,108,255,.35); }
+  .tip:hover { border-color:var(--brand); }
+  .tipbody { flex:1; min-width:0; }
+  .tiptitle { font-weight:600; color:var(--brand); font-size:13px; }
+  .tipdesc { color:var(--muted); font-size:12px; margin-top:2px; }
+  .tipitems { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .tipitem { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px;
+    padding:6px 10px; border-radius:var(--radius); background:var(--card); }
+  .tipitem:hover { border-color:var(--brand); }
+  .tipitem code { color:var(--muted); }
+  .tipitem .meta { font-size:11px; }
+  .chev { color:var(--brand); font-size:20px; line-height:1; flex:0 0 auto; }
+
+  .overlay { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.38);
+    display:flex; align-items:center; justify-content:center; padding:16px; }
+  .dialog { width:min(460px,100%); background:var(--card); border:1px solid var(--border);
+    border-radius:var(--radius-card); padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .dhead { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .xbtn { border:none; background:transparent; color:var(--muted); font-size:22px; line-height:1;
+    padding:2px 8px; border-radius:var(--radius); }
+  .xbtn:hover { color:var(--text); background:var(--muted-bg); }
+  .field { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--muted); }
+  .field input { color:var(--text); }
+  .field input:disabled { opacity:.65; }
+  .field input.mono { font-family:var(--mono); font-size:12px; }
+  .dialogrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .dialogrow .spacer { flex:1; }
+  .meta { color:var(--muted); font-size:12px; display:flex; gap:8px; flex-wrap:wrap; }
+
+  .conflict { margin-top:14px; border-top:1px dashed var(--border); padding-top:14px; }
+  .warnline { color:var(--warn); font-size:13px; margin-bottom:10px; }
+  .cands { display:grid; grid-template-columns:1fr; gap:8px; }
+  .cand { display:flex; gap:10px; align-items:flex-start; padding:10px 12px;
+    border:1px solid var(--border); border-radius:var(--radius); cursor:pointer; }
+  .cand.sel { border-color:var(--brand); }
+  .cand input { margin-top:3px; accent-color:var(--brand); }
+  .candbody { display:flex; flex-direction:column; gap:1px; }
+  .candname { font-weight:500; }
+  .candname em { color:var(--muted); font-style:normal; font-size:12px; }
+  .candmeta, .diff { color:var(--muted); font-size:12px; }
+  .actions { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; }
+
+  .addform { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .addform input { flex:1 1 150px; }
+  .addform input.wide { flex:1 1 300px; font-family:var(--mono); font-size:12px; }
+
+  .peerrow { display:flex; align-items:center; gap:12px; padding:12px 0;
+    border-bottom:1px solid var(--border); }
+  .peerrow:last-child { border-bottom:none; }
+  .peerrow .grow { flex:1; min-width:0; }
+  .peerrow .name { font-weight:500; display:flex; align-items:center; gap:6px; }
+  .peerrow .tag { font:500 10px/1.6 var(--mono); text-transform:uppercase; letter-spacing:.06em;
+    color:var(--muted); background:var(--muted-bg); border-radius:4px; padding:1px 6px; }
+  .peerrow .addr { font-family:var(--mono); font-size:12px; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .empty { color:var(--muted); padding:28px 0; text-align:center; }
+
+  .settingrow { display:flex; justify-content:space-between; gap:16px; padding:12px 0;
+    border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .settingrow:last-child { border-bottom:none; }
+  .settingrow .k { color:var(--muted); }
+
+  @media (min-width:900px) {
+    .side { display:flex; }
+    .tabbar { display:none; }
+    main { padding:26px 36px 48px; }
+    .cands { grid-template-columns:1fr 1fr; }
+  }
+  @media (max-width:899px) {
+    .side { display:none; }
+  }
+  @media (max-width:599px) {
+    .metaline { white-space:normal; }
+    .overlay { align-items:flex-end; padding:0; }
+    .dialog { width:100%; border-radius:var(--radius-card) var(--radius-card) 0 0;
+      padding-bottom:calc(20px + var(--sab)); }
+  }
+  @media (pointer: coarse) {
+    button { padding:11px 16px; }
+    .tabbar .nav { padding:12px 0; }
+    .card { padding:18px; }
+    .cand { padding:14px; }
+  }
+  @media (min-width:1600px) {
+    body { font-size:16px; }
+    main { padding:40px 64px; max-width:1480px; margin:0 auto; }
+    h1 { font-size:24px; }
+    h2 { font-size:19px; }
+    .games { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+    .card { padding:24px; }
+    button { padding:12px 20px; }
+    .dialog { width:min(560px,100%); padding:26px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><i></i>Gsync</div>
+    <nav>
+      <button class="nav" data-view="games" aria-selected="true">游戏</button>
+      <button class="nav" data-view="devices" aria-selected="false">设备</button>
+      <button class="nav" data-view="settings" aria-selected="false">设置</button>
+    </nav>
+    <div class="sidefoot" id="sidefoot"></div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1>游戏存档同步</h1>
+      <div class="devlabel" id="dev"></div>
+      <div class="status">
+        <span class="dot" id="dot"></span><b id="statetext">连接中</b>
+        <span class="meta" id="statemeta"></span>
+      </div>
+      <div id="status"></div>
+    </div>
+
+    <section class="view" id="view-games">
+      <div class="toolbar">
+        <button class="primary" id="sync">立即同步</button>
+        <button id="toggle-add">＋ 添加游戏</button>
+      </div>
+      <div class="card tip" id="remote-tips" hidden></div>
+      <div class="games" id="games"></div>
+    </section>
+
+    <section class="view" id="view-devices" hidden>
+      <div class="card">
+        <h3>其他设备</h3>
+        <div id="peers"></div>
+        <div class="meta" style="margin-top:12px">同一局域网内的设备会自动出现，无需手动添加。</div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <details>
+          <summary class="meta" style="cursor:pointer">手动添加设备（调试用）</summary>
+          <div class="addform">
+            <input id="peer-label" placeholder="设备名称（可选）">
+            <input id="peer-addr" class="wide" placeholder="地址，例如 192.168.1.20:47110">
+            <button class="primary" id="add-peer">添加</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings" hidden>
+      <div class="card" id="settings"></div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabbar">
+  <button class="nav" data-view="games" aria-selected="true">游戏</button>
+  <button class="nav" data-view="devices" aria-selected="false">设备</button>
+  <button class="nav" data-view="settings" aria-selected="false">设置</button>
+</nav>
+
+<div class="overlay" id="editmodal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="edittitle">
+    <div class="dhead">
+      <h2 id="edittitle">编辑游戏</h2>
+      <button class="xbtn" id="edit-close" aria-label="关闭">×</button>
+    </div>
+    <label class="field"><span>游戏 ID</span><input id="edit-id" disabled></label>
+    <label class="field"><span>显示名称</span><input id="edit-name" placeholder="可选"></label>
+    <label class="field"><span>存档目录</span><input id="edit-path" class="mono" placeholder="存档目录的绝对路径"></label>
+    <div class="dialogrow">
+      <button id="edit-pick">选择目录</button>
+      <span class="spacer"></span>
+      <button id="edit-cancel">取消</button>
+      <button class="primary" id="edit-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const picked = {};
+let dlgMode = "edit";
+let state = null;
+let deviceId = "";
+let view = "games";
+let picking = false;
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const fmt = ts => ts ? new Date(ts * 1000).toLocaleString() : "—";
+const clock = ts => ts ? new Date(ts * 1000).toLocaleTimeString() : "—";
+const size = n => n < 1024 ? n + " B"
+  : n < 1048576 ? (n / 1024).toFixed(1) + " KB"
+  : (n / 1048576).toFixed(1) + " MB";
+const status = t => { document.getElementById("status").textContent = t; };
+const api = async (url, body) => {
+  const r = await fetch(url, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  return r.json().catch(() => ({}));
+};
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll("[data-view]").forEach(el =>
+    el.setAttribute("aria-selected", String(el.dataset.view === v)));
+  applyView();
+  window.scrollTo({ top: 0 });
+}
+
+function applyView() {
+  ["games", "devices", "settings"].forEach(id => {
+    const el = document.getElementById("view-" + id);
+    if (el) el.hidden = view !== id;
+  });
+}
+
+const ICON_CHECK = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.3"/><path d="M5 8.2l2 2 4-4.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_WARN = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2.2l6 10.6H2z" stroke-linejoin="round"/><path d="M8 6.1v3.2" stroke-linecap="round"/><circle cx="8" cy="11.3" r=".7" fill="currentColor" stroke="none"/></svg>';
+const ICON_ERR = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.3"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke-linecap="round"/></svg>';
+const ICON_EDIT = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13h2.6l7-7-2.6-2.6-7 7z" stroke-linejoin="round"/><path d="M9.4 3l2.6 2.6" stroke-linecap="round"/></svg>';
+const ICON_DEL = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h10M6.5 5V3.6h3V5M4.6 5l.5 8h5.8l.5-8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function statusIcon(st) {
+  return st === "error" ? ICON_ERR : st === "warn" ? ICON_WARN : ICON_CHECK;
+}
+
+function gameCard(g) {
+  const st = g.status || "ok";
+  const hint = g.status_hint || "同步正常";
+  let h = '<section class="card">';
+  h += '<div class="row1">';
+  h += '<div class="namewrap"><h2>' + esc(g.name) + '</h2><code class="gid">' + esc(g.id) + '</code></div>';
+  h += '<button class="statusicon ' + st + '" data-hint="' + esc(hint) + '" title="' + esc(hint) +
+       '" aria-label="' + esc(hint) + '">' + statusIcon(st) + '</button>';
+  h += '<button class="icon" data-edit="' + esc(g.id) + '" title="编辑" aria-label="编辑">' + ICON_EDIT + '</button>';
+  h += '<button class="icon danger" data-del="' + esc(g.id) + '" title="删除" aria-label="删除">' + ICON_DEL + '</button>';
+  h += '</div>';
+  h += '<div class="metaline">root <code>' + esc(g.root ? g.root.slice(7, 19) + "…" : "—") +
+       '</code> · ' + g.files + ' 个文件 · ' + size(g.bytes) + ' · ' + fmt(g.ts) + '</div>';
+  if (g.conflict) h += conflictBlock(g, g.conflict);
+  h += '</section>';
+  return h;
+}
+
+function conflictBlock(g, c) {
+  let h = '<div class="conflict">';
+  h += '<div class="warnline">两台设备都有新进度，选择要保留的版本，系统会生成新版本并同步给所有设备。</div>';
+  h += '<div class="cands">';
+  for (const cand of c.candidates) {
+    const mine = cand.device === deviceId;
+    const checked = picked[g.id] === cand.device ? " checked" : "";
+    h += '<label class="cand' + (checked ? ' sel' : '') + '">';
+    h += '<input type="radio" name="c-' + esc(g.id) + '" data-cgame="' + esc(g.id) + '" data-cdev="' + esc(cand.device) + '"' + checked + '>';
+    h += '<span class="candbody">';
+    h += '<span class="candname">' + esc(cand.label || cand.device) + (mine ? ' <em>本机</em>' : '') + '</span>';
+    h += '<span class="candmeta">' + cand.files + ' 个文件 · ' + size(cand.bytes) + ' · ' + fmt(cand.ts) + '</span>';
+    if (!mine) h += '<span class="diff">相对本机：新增 ' + cand.added + ' · 删除 ' + cand.removed + ' · 修改 ' + cand.changed + '</span>';
+    h += '</span></label>';
+  }
+  h += '</div>';
+  h += '<div class="actions"><span class="meta">选择后自动同步并解除冲突</span>';
+  h += '<button class="primary" data-resolve="' + esc(g.id) + '">以此为准</button></div>';
+  h += '</div>';
+  return h;
+}
+
+function renderGames() {
+  const box = document.getElementById("games");
+  box.innerHTML = state.games.length ? state.games.map(gameCard).join("") :
+    '<div class="card"><div class="empty">还没有添加游戏</div></div>';
+
+  box.querySelectorAll("input[data-cgame]").forEach(el => {
+    el.addEventListener("change", () => {
+      picked[el.dataset.cgame] = el.dataset.cdev;
+      box.querySelectorAll('input[data-cgame="' + el.dataset.cgame + '"]').forEach(x =>
+        x.closest(".cand").classList.toggle("sel", x.checked));
+    });
+  });
+  box.querySelectorAll("button[data-edit]").forEach(el =>
+    el.addEventListener("click", () => openEdit(el.dataset.edit)));
+  box.querySelectorAll("button[data-hint]").forEach(el =>
+    el.addEventListener("click", () => status(el.dataset.hint)));
+  box.querySelectorAll("button[data-resolve]").forEach(el =>
+    el.addEventListener("click", () => doResolve(el.dataset.resolve)));
+  box.querySelectorAll("button[data-del]").forEach(el =>
+    el.addEventListener("click", () => delGame(el.dataset.del)));
+}
+
+function renderDevices() {
+  const box = document.getElementById("peers");
+  box.innerHTML = state.peers.length
+    ? state.peers.map(p => {
+        const name = p.label || p.id || "未命名设备";
+        return '<div class="peerrow"><div class="grow"><div class="name">' +
+          esc(name) + (p.platform ? ' <span class="tag">' + esc(p.platform) + '</span>' : '') +
+          '</div><div class="addr">' + esc(p.addr) + '</div></div>' +
+          (p.auto ? '' : '<span class="badge">手动</span>') +
+          '<button data-delpeer="' + esc(p.addr) + '">移除</button></div>';
+      }).join("")
+    : '<div class="empty">正在搜索局域网内的设备…</div>';
+  box.querySelectorAll("button[data-delpeer]").forEach(el =>
+    el.addEventListener("click", () => delPeer(el.dataset.delpeer)));
+}
+
+function renderRemoteTips() {
+  const box = document.getElementById("remote-tips");
+  const list = state.remote_games || [];
+  if (!list.length) {
+    box.hidden = true;
+    box.innerHTML = "";
+    box.onclick = null;
+    return;
+  }
+  const items = list.map(g =>
+    '<div class="tipitem" data-import="' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' +
+    '<code>' + esc(g.id) + '</code>' +
+    (g.devices && g.devices.length ? '<span class="meta">来自 ' + esc(g.devices.join("、")) + '</span>' : '') +
+    '</div>').join("");
+  box.innerHTML =
+    '<div class="tipbody"><div class="tiptitle">发现其他设备的存档</div>' +
+    '<div class="tipdesc">本设备还没有这些存档，点击设置本地存档目录即可同步到本地。</div>' +
+    '<div class="tipitems">' + items + '</div></div>' +
+    '<span class="chev">›</span>';
+  box.hidden = false;
+  box.onclick = e => {
+    const el = e.target.closest("[data-import]");
+    const target = el ? list.find(x => x.id === el.dataset.import) : list[0];
+    if (target) openGameDialog("import", target);
+  };
+}
+
+function renderSettings() {
+  const d = state.device;
+  const rows = [
+    ["设备名称", esc(d.label || d.id)],
+    ["设备 ID", '<code>' + esc(d.id) + '</code>'],
+    ["平台", esc(d.platform)],
+    ["监听地址", '<code>' + esc(d.listen || "仅客户端") + '</code>'],
+    ["配置文件", '<code>' + esc(state.config_path) + '</code>'],
+    ["状态目录", '<code>' + esc(state.state_dir) + '</code>'],
+  ];
+  document.getElementById("settings").innerHTML = rows.map(r =>
+    '<div class="settingrow"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>').join("");
+  document.getElementById("sidefoot").innerHTML =
+    esc(d.label || d.id) + "<br>" + esc(d.platform) + " · " + esc(d.listen || "仅客户端");
+}
+
+function renderStatus() {
+  const dot = document.getElementById("dot");
+  const t = document.getElementById("statetext");
+  const meta = document.getElementById("statemeta");
+  const last = state.games.reduce((m, g) => Math.max(m, g.ts || 0), 0);
+  dot.className = "dot";
+  if (state.syncing) {
+    dot.classList.add("busy");
+    t.textContent = "正在同步…";
+    meta.textContent = "";
+  } else if (state.games.some(g => g.conflict)) {
+    dot.classList.add("warn");
+    t.textContent = "待选择";
+    meta.textContent = "有游戏需要选择版本";
+  } else {
+    t.textContent = "已同步";
+    meta.textContent = (last ? "上次 " + clock(last) : "尚未同步") +
+      " · " + state.peers.length + " 台设备在线";
+  }
+}
+
+function render() {
+  document.getElementById("dev").textContent =
+    (state.device.label || state.device.id) + " · " + state.device.platform;
+  renderStatus();
+  renderRemoteTips();
+  renderGames();
+  renderDevices();
+  renderSettings();
+}
+
+async function load(force) {
+  const el = document.activeElement;
+  if (!force && (picking || (el && el.tagName === "INPUT"))) return;
+  const st = await api("/api/state");
+  if (st.error) { status("读取失败：" + st.error); return; }
+  state = st;
+  deviceId = st.device.id;
+  render();
+  applyView();
+}
+
+function openGameDialog(mode, data) {
+  dlgMode = mode;
+  const idEl = document.getElementById("edit-id");
+  const title = document.getElementById("edittitle");
+  const save = document.getElementById("edit-save");
+  if (mode === "add") {
+    title.textContent = "添加游戏";
+    idEl.disabled = false;
+    idEl.value = "";
+    document.getElementById("edit-name").value = "";
+    document.getElementById("edit-path").value = "";
+    save.textContent = "添加";
+  } else {
+    title.textContent = mode === "import" ? "同步远程存档" : "编辑游戏";
+    idEl.disabled = true;
+    idEl.value = data.id;
+    document.getElementById("edit-name").value = data.name || "";
+    document.getElementById("edit-path").value = mode === "edit" ? (data.path || "") : "";
+    save.textContent = mode === "import" ? "开始同步" : "保存";
+  }
+  document.getElementById("editmodal").hidden = false;
+  setTimeout(() => (mode === "add" ? idEl : document.getElementById("edit-path")).focus(), 30);
+}
+
+function openEdit(id) {
+  const g = state.games.find(x => x.id === id);
+  if (g) openGameDialog("edit", g);
+}
+
+function closeEdit() {
+  dlgMode = "edit";
+  document.getElementById("editmodal").hidden = true;
+}
+
+async function saveEdit() {
+  const idEl = document.getElementById("edit-id");
+  const id = idEl.value.trim();
+  const path = document.getElementById("edit-path").value.trim();
+  const name = document.getElementById("edit-name").value.trim();
+  if (!id) { status("请填写游戏 ID"); idEl.focus(); return; }
+  if (!path) { status("请填写存档目录"); document.getElementById("edit-path").focus(); return; }
+  const mode = dlgMode;
+  const r = await api("/api/game", { id, name, path });
+  if (r.error) { status("保存失败：" + r.error); return; }
+  closeEdit();
+  if (mode === "import") {
+    status("已添加，正在同步远程存档…");
+    api("/api/sync", {});
+  } else {
+    status(mode === "add" ? "已添加" : "已保存");
+  }
+  load(true);
+}
+
+async function delGame(id) {
+  const g = state.games.find(x => x.id === id);
+  if (!confirm("从同步列表移除「" + (g ? g.name : id) + "」？存档文件不会被删除。")) return;
+  const r = await api("/api/game/delete", { id });
+  status(r.error ? "删除失败：" + r.error : "已删除（存档文件未动）");
+  if (!r.error) load(true);
+}
+
+function pickInto() {
+  if (window.GsyncAndroid && window.GsyncAndroid.pickFolder) {
+    picking = true;
+    status("请在文件列表里选择目录…");
+    try {
+      window.GsyncAndroid.pickFolder();
+    } catch (e) {
+      picking = false;
+      status("打不开目录选择器：" + e);
+    }
+    return;
+  }
+  pickViaServer(document.getElementById("edit-path"));
+}
+
+async function pickViaServer(input) {
+  status("等待系统目录选择窗口…");
+  const r = await api("/api/pick-folder", {});
+  if (r.error) { status(r.error === "已取消" ? "已取消" : "选择失败：" + r.error); return; }
+  if (input) input.value = r.path;
+  status("已选择：" + r.path);
+}
+
+window.gsyncPickedFolder = function (path) {
+  picking = false;
+  if (!path) { status("已取消"); return; }
+  document.getElementById("edit-path").value = path;
+  status("已选择：" + path);
+};
+
+async function doResolve(game) {
+  if (!picked[game]) { status("请先选择一个版本"); return; }
+  status("正在应用…");
+  const r = await api("/api/resolve", { game, choose: picked[game] });
+  status(r.error ? "失败：" + r.error : "已提交，正在同步…");
+  if (!r.error) setTimeout(() => load(true), 1200);
+}
+
+async function delPeer(addr) {
+  const r = await api("/api/peer/delete", { addr });
+  status(r.error ? "删除失败：" + r.error : "已移除设备");
+  if (!r.error) load(true);
+}
+
+function init() {
+  // 侧栏与底部 tab 共用 data-view
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-view]");
+    if (b) setView(b.dataset.view);
+  });
+
+  document.getElementById("toggle-add").addEventListener("click", () =>
+    openGameDialog("add"));
+
+  const modal = document.getElementById("editmodal");
+  document.getElementById("edit-pick").addEventListener("click", pickInto);
+  document.getElementById("edit-close").addEventListener("click", closeEdit);
+  document.getElementById("edit-save").addEventListener("click", saveEdit);
+  document.getElementById("edit-cancel").addEventListener("click", closeEdit);
+  modal.addEventListener("click", e => { if (e.target === modal) closeEdit(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !modal.hidden) closeEdit();
+  });
+
+
+  document.getElementById("add-peer").addEventListener("click", async () => {
+    const label = document.getElementById("peer-label").value.trim();
+    const addr = document.getElementById("peer-addr").value.trim();
+    if (!addr) { status("请填写地址"); return; }
+    const r = await api("/api/peer", { label, addr });
+    status(r.error ? "添加失败：" + r.error : "已添加设备");
+    if (!r.error) {
+      document.getElementById("peer-label").value = "";
+      document.getElementById("peer-addr").value = "";
+      load(true);
+    }
+  });
+
+  const sync = document.getElementById("sync");
+  sync.addEventListener("click", async () => {
+    sync.disabled = true;
+    status("正在同步…");
+    try {
+      await api("/api/sync", {});
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        const st = await api("/api/state");
+        if (st && st.syncing === false) {
+          await load(true);
+          status("同步完成 · " + new Date().toLocaleTimeString());
+          return;
+        }
+      }
+      status("同步仍在后台进行，完成后会自动刷新");
+      load(true);
+    } catch (e) {
+      status("同步失败：" + e);
+    } finally {
+      sync.disabled = false;
+    }
+  });
+
+  load(true);
+  setInterval(() => load(false), 5000);
+}
+
+init();
+</script>
+</body>
+</html>

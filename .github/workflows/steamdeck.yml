@@ -1,0 +1,51 @@
+name: Steam Deck Plugin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "steamdeck/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/steamdeck.yml"
+  workflow_dispatch:
+
+jobs:
+  plugin:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: 构建 Linux x86_64 版 gsync
+        run: cargo build --release -p gsync-cli
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装前端依赖
+        working-directory: steamdeck
+        run: npm install
+
+      - name: 构建插件前端
+        working-directory: steamdeck
+        run: npm run build
+
+      - name: 检查后端语法
+        run: python3 -m py_compile steamdeck/main.py
+
+      - name: 组装插件包
+        run: |
+          mkdir -p steamdeck/bin
+          cp target/release/gsync steamdeck/bin/gsync
+          cd steamdeck
+          zip -r ../gsync-decky.zip plugin.json main.py dist bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gsync-decky
+          path: gsync-decky.zip
+          if-no-files-found: error

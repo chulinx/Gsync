@@ -1,0 +1,34 @@
+name: macOS App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "desktop/macos/**"
+      - "scripts/make-app.sh"
+      - "assets/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/macos.yml"
+  workflow_dispatch:
+
+jobs:
+  app:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: 构建 Gsync.app
+        run: bash scripts/make-app.sh
+
+      - name: 打包 zip
+        run: cd dist && ditto -c -k --keepParent Gsync.app Gsync-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gsync-macos
+          path: dist/Gsync-macOS.zip
+          if-no-files-found: error

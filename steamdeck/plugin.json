@@ -1,0 +1,11 @@
+{
+  "name": "Gsync",
+  "author": "chulinx",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["utility", "save", "sync"],
+    "description": "局域网游戏存档同步：在 Steam Deck 游戏模式中启动/停止同步服务。",
+    "image": ""
+  }
+}

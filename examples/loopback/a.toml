@@ -1,0 +1,23 @@
+state = "/tmp/gsync-demo/a/state"
+
+[device]
+id = "aaaaaaaaaaaaaaaa"
+label = "Device A"
+platform = "macos"
+
+[network]
+listen = "127.0.0.1:47210"
+discovery = false
+
+[security]
+mode = "off"
+
+[[peers]]
+id = "bbbbbbbbbbbbbbbb"
+label = "Device B"
+addr = "127.0.0.1:47211"
+
+[games.demo]
+name = "Demo Save"
+path = "/tmp/gsync-demo/a/saves"
+retain = 5

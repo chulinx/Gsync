@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Gsync" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- 沉浸式：系统栏透明，内容延伸到状态栏/导航栏下方 -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowBackground">#F7F7F8</item>
+    </style>
+</resources>

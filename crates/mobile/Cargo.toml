@@ -1,0 +1,24 @@
+[package]
+name = "gsync-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Gsync 移动端 FFI 封装（UniFFI）"
+
+[lib]
+name = "gsync_mobile"
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[dependencies]
+gsync-core = { path = "../core" }
+anyhow = "1"
+serde_json = "1"
+uniffi = "0.28"
+
+[features]
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["cli"]

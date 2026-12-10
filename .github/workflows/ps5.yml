@@ -1,0 +1,37 @@
+name: PS5 Payload
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ps5/**"
+      - ".github/workflows/ps5.yml"
+  workflow_dispatch:
+
+jobs:
+  elf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18 curl unzip
+
+      - name: 下载 ps5-payload-sdk
+        run: |
+          curl -fsSL -o /tmp/ps5-payload-sdk.zip \
+            https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
+          sudo unzip -q -o /tmp/ps5-payload-sdk.zip -d /opt
+
+      - name: 编译 payload
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+        run: make -C ps5/payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gsync-ps5-elf
+          path: ps5/payload/gsync-ps5.elf
+          if-no-files-found: error
