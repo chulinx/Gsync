@@ -24,7 +24,7 @@
 | Android | APK（WebView + 前台服务） | 沉浸式状态栏，内置目录选择器（可新建文件夹） |
 | Steam Deck | Decky Loader 插件 | 游戏模式侧边栏启动/停止同步服务 |
 | PS5 | payload `gsync-ps5.elf` | 网页配置：浏览器访问 PS5 的 `47120` 端口；支持完整同步协议 |
-| Windows | WinForms + WebView2 外壳 | 代码已提供，尚未实机验证 |
+| Windows | WinForms + WebView2 外壳 | CI 构建（需 .NET 8 Desktop Runtime），尚未实机验证 |
 
 ## 快速开始
 
