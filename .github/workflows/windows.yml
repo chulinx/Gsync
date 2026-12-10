@@ -1,0 +1,40 @@
+name: Windows App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "desktop/windows/**"
+      - "scripts/build-windows.ps1"
+      - "assets/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+jobs:
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: 构建 Windows 外壳与守护进程
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+
+      - name: 打包 zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/windows/* -DestinationPath Gsync-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gsync-windows
+          path: Gsync-windows.zip
+          if-no-files-found: error
