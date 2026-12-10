@@ -23,7 +23,7 @@
 | macOS | `Gsync.app`（WKWebView 原生窗口） | 双击启动，后台自动拉起同步守护进程 |
 | Android | APK（WebView + 前台服务） | 沉浸式状态栏，内置目录选择器（可新建文件夹） |
 | Steam Deck | Decky Loader 插件 | 游戏模式侧边栏启动/停止同步服务 |
-| PS5 | payload `gsync-ps5.elf` | 网页配置：浏览器访问 PS5 的 `47120` 端口；同步协议开发中 |
+| PS5 | payload `gsync-ps5.elf` | 网页配置：浏览器访问 PS5 的 `47120` 端口；支持完整同步协议 |
 | Windows | WinForms + WebView2 外壳 | 代码已提供，尚未实机验证 |
 
 ## 快速开始
@@ -51,9 +51,17 @@
 
 ### PS5（实验性）
 
-加载 `Gsync-v0.1.0-ps5.elf` 后，payload 会在后台启动 HTTP 服务并弹出系统通知。PS5 没有可用的浏览器，请在手机或电脑上访问 `http://<PS5 的局域网 IP>:47120`，使用与 macOS / Android 相同的网页界面查看状态、添加游戏。当前版本支持配置管理，存档同步协议尚未接入。
+加载 `gsync-ps5.elf` 后，payload 会在后台启动同步服务（TCP `47110`）、局域网发现（UDP `47111`）和配置页（`47120`），并弹出系统通知。PS5 没有可用的浏览器，请在手机或电脑上访问 `http://<PS5 的局域网 IP>:47120`，使用与 macOS / Android 相同的网页界面查看状态、添加游戏。
 
-payload 的源码是跨平台的：`make -C ps5/payload host` 可以在 macOS / Linux 上直接编译运行，便于本地联调。
+PS5 端与 Rust 端使用完全相同的协议：BLAKE3 + FastCDC 分块、内容寻址存储、版本向量与清单、增量拉取；并发修改会在配置页显示冲突，选择一份后自动收敛。
+
+payload 的源码是跨平台的：`make -C ps5/payload host` 可以在 macOS / Linux 上直接编译运行，便于本地联调。联调时可用环境变量覆盖端口，避免与本机服务冲突：
+
+```bash
+GSYNC_DATA_DIR=/tmp/gsync-ps5 \
+GSYNC_UI_PORT=47130 GSYNC_SYNC_PORT=47140 GSYNC_DISCOVER_PORT=47141 \
+./ps5/payload/gsync-ps5-host
+```
 
 ## 使用说明
 

@@ -30,6 +30,48 @@ jobs:
           make -C ps5/payload host
           GSYNC_DATA_DIR=/tmp/gsync-ci ./ps5/payload/gsync-ps5-host --check
 
+      - name: 双实例同步自检
+        run: |
+          set -euo pipefail
+          BIN=./ps5/payload/gsync-ps5-host
+          rm -rf /tmp/gsync-a /tmp/gsync-b
+          mkdir -p /tmp/gsync-a/data /tmp/gsync-b/data
+          echo hello-a > /tmp/gsync-a/data/x.txt
+          cat > /tmp/gsync-a/config.ini <<'EOF'
+          device_id=11111111111111111111111111111111
+          device_label=A
+          listen=0.0.0.0:47150
+          game=sg1|SG|/tmp/gsync-a/data|1
+          peer=127.0.0.1:47160|B|0|22222222222222222222222222222222|ps5
+          EOF
+          cat > /tmp/gsync-b/config.ini <<'EOF'
+          device_id=22222222222222222222222222222222
+          device_label=B
+          listen=0.0.0.0:47160
+          game=sg1|SG|/tmp/gsync-b/data|1
+          peer=127.0.0.1:47150|A|0|11111111111111111111111111111111|ps5
+          EOF
+          GSYNC_DATA_DIR=/tmp/gsync-a GSYNC_DISCOVER_PORT=47151 GSYNC_SYNC_PORT=47150 GSYNC_UI_PORT=47152 $BIN > /tmp/gsync-a/log 2>&1 &
+          A=$!
+          sleep 2
+          GSYNC_DATA_DIR=/tmp/gsync-b GSYNC_DISCOVER_PORT=47153 GSYNC_SYNC_PORT=47160 GSYNC_UI_PORT=47161 $BIN > /tmp/gsync-b/log 2>&1 &
+          B=$!
+          trap 'kill $A $B 2>/dev/null || true' EXIT
+          wait_same() {
+            for _ in $(seq 1 40); do
+              if cmp -s /tmp/gsync-a/data/x.txt /tmp/gsync-b/data/x.txt; then return 0; fi
+              sleep 0.25
+            done
+            return 1
+          }
+          wait_same
+          echo hello-b > /tmp/gsync-b/data/x.txt
+          curl -sf -X POST http://127.0.0.1:47161/api/sync > /dev/null
+          sleep 2
+          curl -sf -X POST http://127.0.0.1:47152/api/sync > /dev/null
+          wait_same
+          cat /tmp/gsync-a/log /tmp/gsync-b/log
+
       - name: 编译 payload
         env:
           PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk

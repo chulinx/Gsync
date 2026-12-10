@@ -186,13 +186,24 @@ int gs_config_load(gs_config_t *cfg) {
                     cfg->game_count++;
                 }
             }
+        } else if ((strcmp(key, "ignored") == 0) && cfg->ignored_count < 32) {
+            field_decode(val, cfg->ignored[cfg->ignored_count], sizeof cfg->ignored[0]);
+            if (cfg->ignored[cfg->ignored_count][0]) {
+                cfg->ignored_count++;
+            }
         } else if ((strcmp(key, "peer") == 0) && cfg->peer_count < GS_MAX_PEERS) {
-            char *fields[3] = {0};
-            if (split_fields(val, fields, 3) >= 2) {
+            char *fields[5] = {0};
+            if (split_fields(val, fields, 5) >= 2) {
                 gs_peer_t *p = &cfg->peers[cfg->peer_count];
                 field_decode(fields[0], p->addr, sizeof p->addr);
                 field_decode(fields[1], p->label, sizeof p->label);
                 p->auto_add = fields[2] ? (fields[2][0] == '1') : 0;
+                if (fields[3]) {
+                    field_decode(fields[3], p->id, sizeof p->id);
+                }
+                if (fields[4]) {
+                    field_decode(fields[4], p->platform, sizeof p->platform);
+                }
                 if (p->addr[0]) {
                     cfg->peer_count++;
                 }
@@ -231,9 +242,18 @@ int gs_config_save(const gs_config_t *cfg) {
         const gs_peer_t *p = &cfg->peers[i];
         char addr[260];
         char label[260];
+        char id[140];
+        char platform[64];
         field_encode(p->addr, addr, sizeof addr);
         field_encode(p->label, label, sizeof label);
-        fprintf(f, "peer=%s|%s|%d\n", addr, label, p->auto_add ? 1 : 0);
+        field_encode(p->id, id, sizeof id);
+        field_encode(p->platform, platform, sizeof platform);
+        fprintf(f, "peer=%s|%s|%d|%s|%s\n", addr, label, p->auto_add ? 1 : 0, id, platform);
+    }
+    for (int i = 0; i < cfg->ignored_count; i++) {
+        char id[140];
+        field_encode(cfg->ignored[i], id, sizeof id);
+        fprintf(f, "ignored=%s\n", id);
     }
     fclose(f);
     if (rename(tmp, gs_config_path(cfg)) != 0) {
@@ -298,13 +318,27 @@ int gs_peer_add(gs_config_t *cfg, const char *label, const char *addr) {
 
 int gs_peer_remove(gs_config_t *cfg, const char *addr) {
     for (int i = 0; i < cfg->peer_count; i++) {
-        if (strcmp(cfg->peers[i].addr, addr) == 0) {
-            for (int j = i; j + 1 < cfg->peer_count; j++) {
-                cfg->peers[j] = cfg->peers[j + 1];
-            }
-            cfg->peer_count--;
-            return 0;
+        if (strcmp(cfg->peers[i].addr, addr) != 0) {
+            continue;
         }
+        gs_peer_t removed = cfg->peers[i];
+        if (removed.auto_add && removed.id[0] && cfg->ignored_count < 32) {
+            int known = 0;
+            for (int k = 0; k < cfg->ignored_count; k++) {
+                if (strcmp(cfg->ignored[k], removed.id) == 0) {
+                    known = 1;
+                    break;
+                }
+            }
+            if (!known) {
+                snprintf(cfg->ignored[cfg->ignored_count++], 65, "%s", removed.id);
+            }
+        }
+        for (int j = i; j + 1 < cfg->peer_count; j++) {
+            cfg->peers[j] = cfg->peers[j + 1];
+        }
+        cfg->peer_count--;
+        return 0;
     }
     return -1;
 }

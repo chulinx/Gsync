@@ -15,7 +15,9 @@ typedef struct {
 } gs_game_t;
 
 typedef struct {
+    char id[65];
     char label[65];
+    char platform[17];
     char addr[64];
     int auto_add;
 } gs_peer_t;
@@ -28,6 +30,8 @@ typedef struct {
     int game_count;
     gs_peer_t peers[GS_MAX_PEERS];
     int peer_count;
+    char ignored[32][65];
+    int ignored_count;
     char data_dir[512];
     char state_dir[600];
 } gs_config_t;

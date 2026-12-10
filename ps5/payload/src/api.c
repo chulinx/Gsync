@@ -2,10 +2,13 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "json.h"
+#include "manifest.h"
+#include "store.h"
+#include "sync.h"
 #include "ui_html.h"
+#include "util.h"
 
 static void error_json(gs_resp_t *resp, int code, const char *msg) {
     resp->code = code;
@@ -49,9 +52,33 @@ static int valid_addr(const char *addr) {
     return colon;
 }
 
-static void append_game_json(sb_t *b, const gs_game_t *g) {
-    struct stat st;
-    int exists = stat(g->path, &st) == 0 && S_ISDIR(st.st_mode);
+static void append_game_json(gs_ctx_t *ctx, const gs_config_t *cfg, sb_t *b,
+                             const gs_game_t *g) {
+    gs_versions_t v;
+    gs_versions_load(cfg->state_dir, g->id, &v);
+    const gs_version_t *last = v.n > 0 ? &v.versions[v.n - 1] : NULL;
+
+    gs_manifest_t man;
+    int has_man = 0;
+    if (last && last->root[0]) {
+        has_man = gs_store_manifest_load(cfg->state_dir, g->id, last->root, &man) == 0;
+    }
+    gs_conflict_t conflict;
+    int has_conflict = gs_conflict_load(cfg->state_dir, g->id, &conflict) == 0;
+
+    int is_dir = gs_is_dir(g->path);
+    const char *status;
+    const char *hint;
+    if (!is_dir) {
+        status = "error";
+        hint = "存档目录不存在或不可访问";
+    } else if (has_conflict) {
+        status = "warn";
+        hint = "存在并发版本，需要选择以哪一份为准";
+    } else {
+        status = "ok";
+        hint = "同步正常";
+    }
 
     sb_append(b, "{\"id\":");
     sb_json_str(b, g->id);
@@ -60,52 +87,88 @@ static void append_game_json(sb_t *b, const gs_game_t *g) {
     sb_append(b, ",\"path\":");
     sb_json_str(b, g->path);
     sb_printf(b, ",\"enabled\":%s", g->enabled ? "true" : "false");
-    sb_append(b, ",\"root\":\"\",\"ts\":0,\"files\":0,\"bytes\":0");
-    if (exists) {
-        sb_append(b, ",\"status\":\"ok\",\"status_hint\":\"同步正常\"");
-    } else {
-        sb_append(b, ",\"status\":\"error\",\"status_hint\":\"存档目录不存在或不可访问\"");
+    sb_append(b, ",\"root\":");
+    sb_json_str(b, last ? last->root : "");
+    sb_printf(b, ",\"ts\":%llu", (unsigned long long)(last ? last->ts : 0));
+    sb_printf(b, ",\"files\":%d", has_man ? man.n : 0);
+
+    uint64_t bytes = 0;
+    if (has_man) {
+        for (int i = 0; i < man.n; i++) {
+            bytes += man.entries[i].s;
+        }
     }
-    sb_append(b, ",\"conflict\":null}");
+    sb_printf(b, ",\"bytes\":%llu", (unsigned long long)bytes);
+    sb_append(b, ",\"status\":");
+    sb_json_str(b, status);
+    sb_append(b, ",\"status_hint\":");
+    sb_json_str(b, hint);
+    sb_append(b, ",\"conflict\":");
+    if (has_conflict) {
+        gs_conflict_json(&conflict, b);
+    } else {
+        sb_append(b, "null");
+    }
+    sb_append(b, "}");
+
+    if (has_man) {
+        gs_manifest_free(&man);
+    }
+    if (has_conflict) {
+        gs_conflict_free(&conflict);
+    }
+    gs_versions_free(&v);
+    (void)ctx;
 }
 
-void gs_api_state_json(const gs_config_t *cfg, sb_t *b) {
-    sb_append(b, "{\"device\":{\"id\":");
-    sb_json_str(b, cfg->id);
-    sb_append(b, ",\"label\":");
-    sb_json_str(b, cfg->label);
-    sb_append(b, ",\"platform\":\"ps5\",\"listen\":");
-    sb_json_str(b, cfg->listen);
-    sb_append(b, "},\"remote_games\":[],\"peers\":[");
+void gs_api_state_json(gs_ctx_t *ctx, sb_t *out) {
+    pthread_mutex_lock(&ctx->lock);
+    gs_config_t *cfg = &ctx->cfg;
 
+    sb_append(out, "{\"device\":{\"id\":");
+    sb_json_str(out, cfg->id);
+    sb_append(out, ",\"label\":");
+    sb_json_str(out, cfg->label);
+    sb_append(out, ",\"platform\":\"ps5\",\"listen\":");
+    sb_json_str(out, cfg->listen);
+    sb_append(out, "},\"remote_games\":");
+    gs_tips_json(cfg->state_dir, cfg, out);
+
+    sb_append(out, ",\"peers\":[");
     for (int i = 0; i < cfg->peer_count; i++) {
         const gs_peer_t *p = &cfg->peers[i];
         if (i > 0) {
-            sb_append(b, ",");
+            sb_append(out, ",");
         }
-        sb_append(b, "{\"id\":\"\",\"label\":");
-        sb_json_str(b, p->label);
-        sb_append(b, ",\"platform\":\"\",\"addr\":");
-        sb_json_str(b, p->addr);
-        sb_printf(b, ",\"auto\":%s}", p->auto_add ? "true" : "false");
+        sb_append(out, "{\"id\":");
+        sb_json_str(out, p->id);
+        sb_append(out, ",\"label\":");
+        sb_json_str(out, p->label);
+        sb_append(out, ",\"platform\":");
+        sb_json_str(out, p->platform);
+        sb_append(out, ",\"addr\":");
+        sb_json_str(out, p->addr);
+        sb_printf(out, ",\"auto\":%s}", p->auto_add ? "true" : "false");
     }
 
-    sb_append(b, "],\"config_path\":");
-    sb_json_str(b, gs_config_path(cfg));
-    sb_append(b, ",\"state_dir\":");
-    sb_json_str(b, cfg->state_dir);
-    sb_append(b, ",\"syncing\":false,\"games\":[");
+    sb_append(out, "],\"config_path\":");
+    sb_json_str(out, ctx->config_path);
+    sb_append(out, ",\"state_dir\":");
+    sb_json_str(out, cfg->state_dir);
+    sb_printf(out, ",\"syncing\":%s,\"games\":[", ctx->syncing ? "true" : "false");
 
     for (int i = 0; i < cfg->game_count; i++) {
         if (i > 0) {
-            sb_append(b, ",");
+            sb_append(out, ",");
         }
-        append_game_json(b, &cfg->games[i]);
+        append_game_json(ctx, cfg, out, &cfg->games[i]);
     }
-    sb_append(b, "]}");
+    sb_append(out, "]}");
+
+    pthread_mutex_unlock(&ctx->lock);
 }
 
-static void handle_game_post(gs_config_t *cfg, const gs_req_t *req, gs_resp_t *resp) {
+static void handle_game_post(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
     char id[65] = {0};
     char name[129] = {0};
     char path[1024] = {0};
@@ -123,28 +186,45 @@ static void handle_game_post(gs_config_t *cfg, const gs_req_t *req, gs_resp_t *r
         error_json(resp, 400, "游戏 id 只能包含字母、数字、- 和 _，长度 1-64");
         return;
     }
-    if (gs_game_upsert(cfg, id, name, path) != 0 || gs_config_save(cfg) != 0) {
+    if (path[0] != '/') {
+        error_json(resp, 400, "存档路径必须是绝对路径");
+        return;
+    }
+
+    pthread_mutex_lock(&ctx->lock);
+    int rc = gs_game_upsert(&ctx->cfg, id, name, path);
+    if (rc == 0) {
+        rc = gs_config_save(&ctx->cfg);
+    }
+    pthread_mutex_unlock(&ctx->lock);
+
+    if (rc != 0) {
         error_json(resp, 400, "保存失败");
         return;
     }
     ok_json(resp);
 }
 
-static void handle_game_delete(gs_config_t *cfg, const gs_req_t *req, gs_resp_t *resp) {
+static void handle_game_delete(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
     char id[65] = {0};
     if (!json_get_str(req->body, "id", id, sizeof id)) {
         error_json(resp, 400, "缺少 id");
         return;
     }
-    if (gs_game_remove(cfg, id) != 0) {
+    pthread_mutex_lock(&ctx->lock);
+    int rc = gs_game_remove(&ctx->cfg, id);
+    if (rc == 0) {
+        gs_config_save(&ctx->cfg);
+    }
+    pthread_mutex_unlock(&ctx->lock);
+    if (rc != 0) {
         error_json(resp, 400, "游戏不存在");
         return;
     }
-    gs_config_save(cfg);
     ok_json(resp);
 }
 
-static void handle_peer_add(gs_config_t *cfg, const gs_req_t *req, gs_resp_t *resp) {
+static void handle_peer_add(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
     char label[65] = {0};
     char addr[64] = {0};
     if (!json_get_str(req->body, "addr", addr, sizeof addr) || !valid_addr(addr)) {
@@ -152,29 +232,94 @@ static void handle_peer_add(gs_config_t *cfg, const gs_req_t *req, gs_resp_t *re
         return;
     }
     json_get_str(req->body, "label", label, sizeof label);
-    if (gs_peer_add(cfg, label, addr) != 0 || gs_config_save(cfg) != 0) {
+    pthread_mutex_lock(&ctx->lock);
+    int rc = gs_peer_add(&ctx->cfg, label, addr);
+    if (rc == 0) {
+        rc = gs_config_save(&ctx->cfg);
+    }
+    pthread_mutex_unlock(&ctx->lock);
+    if (rc != 0) {
         error_json(resp, 400, "添加失败");
         return;
     }
     ok_json(resp);
 }
 
-static void handle_peer_delete(gs_config_t *cfg, const gs_req_t *req, gs_resp_t *resp) {
+static void handle_peer_delete(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
     char addr[64] = {0};
     if (!json_get_str(req->body, "addr", addr, sizeof addr)) {
         error_json(resp, 400, "缺少 addr");
         return;
     }
-    if (gs_peer_remove(cfg, addr) != 0) {
+    pthread_mutex_lock(&ctx->lock);
+    int rc = gs_peer_remove(&ctx->cfg, addr);
+    if (rc == 0) {
+        gs_config_save(&ctx->cfg);
+    }
+    pthread_mutex_unlock(&ctx->lock);
+    if (rc != 0) {
         error_json(resp, 400, "设备不存在");
         return;
     }
-    gs_config_save(cfg);
+    ok_json(resp);
+}
+
+static void handle_resolve(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
+    char game[65] = {0};
+    char choose[65] = {0};
+    if (!json_get_str(req->body, "game", game, sizeof game) ||
+        !json_get_str(req->body, "choose", choose, sizeof choose)) {
+        error_json(resp, 400, "缺少 game 或 choose");
+        return;
+    }
+
+    pthread_mutex_lock(&ctx->lock);
+    if (!gs_config_find_game(&ctx->cfg, game)) {
+        pthread_mutex_unlock(&ctx->lock);
+        error_json(resp, 400, "未知游戏");
+        return;
+    }
+    gs_conflict_t conflict;
+    if (gs_conflict_load(ctx->cfg.state_dir, game, &conflict) != 0) {
+        pthread_mutex_unlock(&ctx->lock);
+        error_json(resp, 400, "该游戏当前没有冲突");
+        return;
+    }
+    gs_candidate_t *cand = NULL;
+    for (int i = 0; i < conflict.n; i++) {
+        if (strcmp(conflict.c[i].device, choose) == 0) {
+            cand = &conflict.c[i];
+            break;
+        }
+    }
+    if (!cand) {
+        gs_conflict_free(&conflict);
+        pthread_mutex_unlock(&ctx->lock);
+        error_json(resp, 400, "候选设备不存在");
+        return;
+    }
+
+    gs_resolution_t res;
+    memset(&res, 0, sizeof res);
+    snprintf(res.game, sizeof res.game, "%s", game);
+    snprintf(res.choose, sizeof res.choose, "%s", choose);
+    snprintf(res.root, sizeof res.root, "%s", cand->root);
+    res.vv = cand->vv;
+    res.decided_at = gs_now();
+    int rc = gs_resolution_save(ctx->cfg.state_dir, &res);
+    gs_conflict_free(&conflict);
+    pthread_mutex_unlock(&ctx->lock);
+
+    if (rc != 0) {
+        error_json(resp, 400, "保存选择失败");
+        return;
+    }
+    gs_sync_spawn(ctx);
     ok_json(resp);
 }
 
 void gs_api_handle(const gs_req_t *req, gs_resp_t *resp, void *ud) {
-    gs_config_t *cfg = (gs_config_t *)ud;
+    gs_ctx_t *ctx = (gs_ctx_t *)ud;
 
     if (strcmp(req->method, "GET") == 0) {
         if (strcmp(req->path, "/") == 0) {
@@ -185,7 +330,7 @@ void gs_api_handle(const gs_req_t *req, gs_resp_t *resp, void *ud) {
         }
         if (strcmp(req->path, "/api/state") == 0) {
             resp->code = 200;
-            gs_api_state_json(cfg, &resp->body);
+            gs_api_state_json(ctx, &resp->body);
             return;
         }
         error_json(resp, 404, "not found");
@@ -194,23 +339,23 @@ void gs_api_handle(const gs_req_t *req, gs_resp_t *resp, void *ud) {
 
     if (strcmp(req->method, "POST") == 0) {
         if (strcmp(req->path, "/api/game") == 0) {
-            handle_game_post(cfg, req, resp);
+            handle_game_post(ctx, req, resp);
             return;
         }
         if (strcmp(req->path, "/api/game/delete") == 0) {
-            handle_game_delete(cfg, req, resp);
+            handle_game_delete(ctx, req, resp);
             return;
         }
         if (strcmp(req->path, "/api/peer") == 0) {
-            handle_peer_add(cfg, req, resp);
+            handle_peer_add(ctx, req, resp);
             return;
         }
         if (strcmp(req->path, "/api/peer/delete") == 0) {
-            handle_peer_delete(cfg, req, resp);
+            handle_peer_delete(ctx, req, resp);
             return;
         }
         if (strcmp(req->path, "/api/resolve") == 0) {
-            error_json(resp, 400, "PS5 端暂不支持版本冲突选择");
+            handle_resolve(ctx, req, resp);
             return;
         }
         if (strcmp(req->path, "/api/pick-folder") == 0) {
@@ -218,7 +363,8 @@ void gs_api_handle(const gs_req_t *req, gs_resp_t *resp, void *ud) {
             return;
         }
         if (strcmp(req->path, "/api/sync") == 0) {
-            error_json(resp, 400, "PS5 端同步功能尚未实现");
+            gs_sync_spawn(ctx);
+            ok_json(resp);
             return;
         }
         error_json(resp, 404, "not found");
