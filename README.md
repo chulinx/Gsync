@@ -23,7 +23,7 @@
 | macOS | `Gsync.app`（WKWebView 原生窗口） | 双击启动，后台自动拉起同步守护进程 |
 | Android | APK（WebView + 前台服务） | 沉浸式状态栏，内置目录选择器（可新建文件夹） |
 | Steam Deck | Decky Loader 插件 | 游戏模式侧边栏启动/停止同步服务 |
-| PS5 | payload `gsync-ps5.elf` | 骨架版本：启动通知 + 监听 47110，同步协议待接入 |
+| PS5 | payload `gsync-ps5.elf` | 网页配置：浏览器访问 PS5 的 `47120` 端口；同步协议开发中 |
 | Windows | WinForms + WebView2 外壳 | 代码已提供，尚未实机验证 |
 
 ## 快速开始
@@ -51,7 +51,9 @@
 
 ### PS5（实验性）
 
-`Gsync-v0.1.0-ps5.elf` 是一个最小 payload：加载后弹出系统通知并监听 TCP `47110`，用于验证工具链与网络。存档同步协议尚未实现。
+加载 `Gsync-v0.1.0-ps5.elf` 后，payload 会在后台启动 HTTP 服务并弹出系统通知。PS5 没有可用的浏览器，请在手机或电脑上访问 `http://<PS5 的局域网 IP>:47120`，使用与 macOS / Android 相同的网页界面查看状态、添加游戏。当前版本支持配置管理，存档同步协议尚未接入。
+
+payload 的源码是跨平台的：`make -C ps5/payload host` 可以在 macOS / Linux 上直接编译运行，便于本地联调。
 
 ## 使用说明
 
@@ -104,6 +106,7 @@ zip -r ../gsync-decky.zip plugin.json main.py dist bin
 # PS5 payload（需要 ps5-payload-sdk）
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 make -C ps5/payload             # 产物：ps5/payload/gsync-ps5.elf
+make -C ps5/payload host        # 本机联调用：ps5/payload/gsync-ps5-host
 ```
 
 ## CI

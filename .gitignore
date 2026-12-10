@@ -31,3 +31,5 @@ steamdeck/__pycache__/
 
 # PS5 payload
 ps5/payload/*.elf
+ps5/payload/gsync-ps5-host
+ps5/payload/src/ui_html.h

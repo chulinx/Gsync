@@ -25,6 +25,11 @@ jobs:
             https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
           sudo unzip -q -o /tmp/ps5-payload-sdk.zip -d /opt
 
+      - name: 本机（POSIX）构建与自检
+        run: |
+          make -C ps5/payload host
+          GSYNC_DATA_DIR=/tmp/gsync-ci ./ps5/payload/gsync-ps5-host --check
+
       - name: 编译 payload
         env:
           PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
