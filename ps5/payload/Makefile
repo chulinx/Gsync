@@ -31,7 +31,7 @@ GCC_WARN := $(shell if $(CC) -dM -E -x c /dev/null 2>/dev/null | grep -q __clang
 
 # 只使用 BLAKE3 的 portable 实现，保持跨平台与构建简单
 COMMON_CFLAGS := -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -O2 -pthread \
-                 $(GCC_WARN) \
+                 -D_GNU_SOURCE $(GCC_WARN) \
                  -I$(B3) -Ithird_party/jsmn \
                  -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 \
                  -DBLAKE3_NO_AVX512 -DBLAKE3_USE_NEON=0
