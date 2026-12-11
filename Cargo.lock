@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "gsync-cli"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "gsync-core",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "gsync-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "gsync-mobile"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "gsync-core",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "gsync-proto"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",

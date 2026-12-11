@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
     }
 #endif
 
-    printf("Gsync PS5 payload 0.2.0\n");
+    printf("Gsync PS5 payload 0.3.0\n");
     printf("数据目录: %s\n", ctx.cfg.data_dir);
     printf("配置文件: %s\n", ctx.config_path);
     printf("游戏数量: %d\n", ctx.cfg.game_count);

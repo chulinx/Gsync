@@ -1,6 +1,6 @@
 {
   "name": "gsync-decky",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Gsync 游戏存档同步 Steam Deck 插件",
   "type": "module",
   "scripts": {

@@ -32,20 +32,20 @@
 
 ### macOS
 
-1. 解压 `Gsync-v0.1.0-macOS-arm64.zip`，把 `Gsync.app` 拖进「应用程序」
+1. 解压 `Gsync-v0.3.0-macOS-arm64.zip`，把 `Gsync.app` 拖进「应用程序」
 2. 首次打开若被 Gatekeeper 拦截，右键「打开」或在系统设置里允许
 3. 打开后进入「游戏」页，点击「＋ 添加游戏」填写游戏 ID 与存档目录
 
 ### Android
 
-1. 安装 `Gsync-v0.1.0-android.apk`
+1. 安装 `Gsync-v0.3.0-android.apk`
 2. 按提示授予「访问所有文件」权限（同步 `/sdcard` 下的存档需要）
 3. 打开 App，在「游戏」页添加游戏；选择目录时可使用内置的文件浏览器，并支持新建文件夹
 
 ### Steam Deck
 
 1. 安装 [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)
-2. 解压 `Gsync-v0.1.0-decky.zip` 到 `~/homebrew/plugins/gsync`（或在 Decky 设置里从 zip 安装）
+2. 解压 `Gsync-v0.3.0-decky.zip` 到 `~/homebrew/plugins/gsync`（或在 Decky 设置里从 zip 安装）
 3. 重启 Decky，在游戏模式的快捷面板中打开 Gsync，点击「启动同步服务」
 4. 配置请在桌面模式访问 `http://127.0.0.1:47120`
 
