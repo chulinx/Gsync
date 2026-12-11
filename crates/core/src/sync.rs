@@ -765,6 +765,10 @@ fn do_resolve(ctx: &Ctx, id: &str, game: &Game, res: &Resolution) -> Result<()> 
 // ---------------------------------------------------------------------------
 
 pub fn run_once(ctx: &Ctx) -> Result<()> {
+    // 暂停期间不做任何提交/拉取，周期任务与手动同步都直接跳过。
+    if ctx.cfg().paused {
+        return Ok(());
+    }
     let _guard = match ctx.gate.try_lock() {
         Ok(g) => g,
         Err(_) => {

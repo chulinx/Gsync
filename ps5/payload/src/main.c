@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "api.h"
 #include "config.h"
@@ -15,6 +16,7 @@
 #include "discover.h"
 #include "httpd.h"
 #include "sync.h"
+#include "util.h"
 
 #ifdef GSYNC_PS5
 typedef struct notify_request {
@@ -35,6 +37,21 @@ static void notify(const char *text) {
     printf("[notify] %s\n", text);
 }
 #endif
+
+typedef struct {
+    int port;
+    gs_ctx_t *ctx;
+} http_arg_t;
+
+static void *http_thread(void *arg) {
+    http_arg_t *a = (http_arg_t *)arg;
+    if (gs_http_run(a->port, gs_api_handle, a->ctx) != 0) {
+        printf("配置页启动失败，端口 %d；同步服务继续运行\n", a->port);
+        fflush(stdout);
+        notify("Gsync 配置页启动失败，同步服务仍在运行");
+    }
+    return NULL;
+}
 
 int main(int argc, char **argv) {
     int port = 0;
@@ -63,6 +80,20 @@ int main(int argc, char **argv) {
     static gs_ctx_t ctx;
     gs_ctx_init(&ctx);
 
+#ifdef GSYNC_PS5
+    // PS5 上没有可见的控制台，日志落到数据目录便于排查启动问题。
+    if (!check && !once) {
+        char log_path[600];
+        snprintf(log_path, sizeof log_path, "%s/gsync.log", ctx.cfg.data_dir);
+        if (freopen(log_path, "a", stdout) != NULL) {
+            setvbuf(stdout, NULL, _IONBF, 0);
+        }
+        if (freopen(log_path, "a", stderr) != NULL) {
+            setvbuf(stderr, NULL, _IONBF, 0);
+        }
+    }
+#endif
+
     printf("Gsync PS5 payload 0.2.0\n");
     printf("数据目录: %s\n", ctx.cfg.data_dir);
     printf("配置文件: %s\n", ctx.config_path);
@@ -89,6 +120,18 @@ int main(int argc, char **argv) {
     gs_discover_start(&ctx);
     gs_sync_start_periodic(&ctx, 30);
 
-    gs_http_run(port, gs_api_handle, &ctx);
+    // 配置页放到独立的 512KB 栈线程里，避免 payload 主线程栈较小导致 API 处理崩溃。
+    static http_arg_t http_arg;
+    http_arg.port = port;
+    http_arg.ctx = &ctx;
+    if (gs_thread_start(http_thread, &http_arg) != 0) {
+        printf("配置页线程启动失败；同步服务继续运行\n");
+        notify("Gsync 配置页线程启动失败，同步服务仍在运行");
+    }
+
+    // payload 不能返回，否则管理器会认为进程结束。
+    for (;;) {
+        sleep(3600);
+    }
     return 0;
 }

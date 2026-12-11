@@ -22,7 +22,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -81,6 +84,72 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             addJavascriptInterface(FolderBridge(), "GsyncAndroid")
+            // 配置页用 alert/confirm 做删除确认；不设置 WebChromeClient 时
+            // Android WebView 会直接忽略这些对话框（confirm 永远返回 false）。
+            webChromeClient = object : WebChromeClient() {
+                override fun onJsAlert(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?,
+                ): Boolean {
+                    if (result == null) return false
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton("知道了") { _, _ -> result.confirm() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+
+                override fun onJsConfirm(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?,
+                ): Boolean {
+                    if (result == null) return false
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton("确定") { _, _ -> result.confirm() }
+                        .setNegativeButton("取消") { _, _ -> result.cancel() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+
+                override fun onJsPrompt(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    defaultValue: String?,
+                    result: JsPromptResult?,
+                ): Boolean {
+                    if (result == null) return false
+                    val input = EditText(this@MainActivity).apply {
+                        setText(defaultValue ?: "")
+                        setSingleLine()
+                    }
+                    val box = FrameLayout(this@MainActivity).apply {
+                        setPadding(dp(20), dp(12), dp(20), 0)
+                        addView(
+                            input,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ),
+                        )
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setView(box)
+                        .setPositiveButton("确定") { _, _ -> result.confirm(input.text.toString()) }
+                        .setNegativeButton("取消") { _, _ -> result.cancel() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+            }
             setOnApplyWindowInsetsListener { _, insets ->
                 insetTop = insets.systemWindowInsetTop
                 insetBottom = insets.systemWindowInsetBottom

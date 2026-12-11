@@ -42,6 +42,15 @@ void gs_ctx_snapshot(gs_ctx_t *ctx, gs_config_t *out) {
     pthread_mutex_unlock(&ctx->lock);
 }
 
+gs_config_t *gs_ctx_snapshot_alloc(gs_ctx_t *ctx) {
+    gs_config_t *out = malloc(sizeof *out);
+    if (!out) {
+        return NULL;
+    }
+    gs_ctx_snapshot(ctx, out);
+    return out;
+}
+
 int gs_ctx_begin_sync(gs_ctx_t *ctx) {
     int ok = 0;
     pthread_mutex_lock(&ctx->lock);

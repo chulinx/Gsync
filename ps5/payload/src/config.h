@@ -26,6 +26,7 @@ typedef struct {
     char id[33];
     char label[65];
     char listen[64];
+    int paused;
     gs_game_t games[GS_MAX_GAMES];
     int game_count;
     gs_peer_t peers[GS_MAX_PEERS];

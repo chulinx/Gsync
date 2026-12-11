@@ -200,12 +200,15 @@ static void *announce_thread(void *arg) {
     int port = discovery_port();
     uint64_t round = 0;
     for (;;) {
-        gs_config_t cfg;
-        gs_ctx_snapshot(ctx, &cfg);
-        int sync_port = gs_listen_port(cfg.listen);
+        gs_config_t *cfg = gs_ctx_snapshot_alloc(ctx);
+        if (!cfg) {
+            sleep(5);
+            continue;
+        }
+        int sync_port = gs_listen_port(cfg->listen);
         if (sync_port > 0) {
             char pkt[128];
-            size_t len = make_packet(pkt, sizeof pkt, cfg.id, sync_port, cfg.label, "ps5");
+            size_t len = make_packet(pkt, sizeof pkt, cfg->id, sync_port, cfg->label, "ps5");
             if (len > 0) {
                 send_broadcasts(sock, pkt, len, port);
                 if (round % 2 == 1) {
@@ -213,6 +216,7 @@ static void *announce_thread(void *arg) {
                 }
             }
         }
+        free(cfg);
         round++;
         sleep(5);
     }
@@ -315,9 +319,12 @@ static void *listen_thread(void *arg) {
             continue;
         }
 
-        gs_config_t cfg;
-        gs_ctx_snapshot(ctx, &cfg);
-        if (strncmp(device, cfg.id, 16) == 0) {
+        gs_config_t *cfg = gs_ctx_snapshot_alloc(ctx);
+        if (!cfg) {
+            continue;
+        }
+        if (strncmp(device, cfg->id, 16) == 0) {
+            free(cfg);
             continue;
         }
 
@@ -328,12 +335,13 @@ static void *listen_thread(void *arg) {
 
         if (sync_port > 0) {
             char reply[128];
-            size_t rlen = make_packet(reply, sizeof reply, cfg.id, gs_listen_port(cfg.listen),
-                                      cfg.label, "ps5");
+            size_t rlen = make_packet(reply, sizeof reply, cfg->id, gs_listen_port(cfg->listen),
+                                      cfg->label, "ps5");
             if (rlen > 0) {
                 send_to(sock, reply, rlen, from.sin_addr, port);
             }
         }
+        free(cfg);
 
         peer_changed(ctx, device, addr, label, platform);
     }
@@ -341,11 +349,6 @@ static void *listen_thread(void *arg) {
 }
 
 void gs_discover_start(gs_ctx_t *ctx) {
-    pthread_t th;
-    if (pthread_create(&th, NULL, announce_thread, ctx) == 0) {
-        pthread_detach(th);
-    }
-    if (pthread_create(&th, NULL, listen_thread, ctx) == 0) {
-        pthread_detach(th);
-    }
+    gs_thread_start(announce_thread, ctx);
+    gs_thread_start(listen_thread, ctx);
 }

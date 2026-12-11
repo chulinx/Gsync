@@ -28,4 +28,7 @@ void gs_join_path(char *out, size_t outsz, const char *a, const char *b);
 /* 从 "host:port" 中取端口，失败返回 0 */
 int gs_listen_port(const char *listen);
 
+/* 以 512KB 栈启动可分离线程；PS5 默认线程栈较小，避免大结构体把栈撑爆 */
+int gs_thread_start(void *(*fn)(void *), void *arg);
+
 #endif

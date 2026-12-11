@@ -151,7 +151,7 @@ static int read_request(int fd, gs_req_t *req, char **body_out) {
     return 1;
 }
 
-void gs_http_run(int port, gs_handler_t handler, void *ud) {
+int gs_http_run(int port, gs_handler_t handler, void *ud) {
 #ifdef SIGPIPE
     signal(SIGPIPE, SIG_IGN);
 #endif
@@ -159,7 +159,7 @@ void gs_http_run(int port, gs_handler_t handler, void *ud) {
     int srv = socket(AF_INET, SOCK_STREAM, 0);
     if (srv < 0) {
         perror("socket");
-        return;
+        return -1;
     }
     int one = 1;
     setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
@@ -173,12 +173,12 @@ void gs_http_run(int port, gs_handler_t handler, void *ud) {
     if (bind(srv, (struct sockaddr *)&addr, sizeof addr) < 0) {
         perror("bind");
         close(srv);
-        return;
+        return -1;
     }
     if (listen(srv, 16) < 0) {
         perror("listen");
         close(srv);
-        return;
+        return -1;
     }
 
     printf("[http] 配置页: http://0.0.0.0:%d\n", port);

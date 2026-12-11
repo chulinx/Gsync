@@ -482,13 +482,16 @@ static void *conn_thread(void *arg) {
         return NULL;
     }
 
-    gs_config_t cfg;
-    gs_ctx_snapshot(ctx, &cfg);
+    gs_config_t *cfg = gs_ctx_snapshot_alloc(ctx);
+    if (!cfg) {
+        close(fd);
+        return NULL;
+    }
     {
         sb_t b;
         sb_init(&b);
         sb_append(&b, "{\"proto\":1,\"device\":");
-        sb_json_str(&b, cfg.id);
+        sb_json_str(&b, cfg->id);
         sb_append(&b, ",\"pubkey\":\"\",\"platform\":\"ps5\",\"caps\":[\"b3\",");
         sb_append(&b, "\"fastcdc-v1\",\"dial\",\"listen\"]}");
         frame_write_json(fd, MSG_HELLO_ACK, 0, &b);
@@ -502,10 +505,10 @@ static void *conn_thread(void *arg) {
         const char *json = (const char *)f.body;
         switch (f.kind) {
             case MSG_SYNC_STATE: {
-                gs_ctx_snapshot(ctx, &cfg);
+                gs_ctx_snapshot(ctx, cfg);
                 sb_t b;
                 sb_init(&b);
-                local_states_json(ctx, &cfg, &b);
+                local_states_json(ctx, cfg, &b);
                 frame_write_json(fd, MSG_SYNC_STATE, f.req, &b);
                 sb_free(&b);
                 break;
@@ -525,6 +528,7 @@ static void *conn_thread(void *arg) {
         }
         frame_free(&f);
     }
+    free(cfg);
     close(fd);
     return NULL;
 }
@@ -575,14 +579,18 @@ static int listen_socket(const char *listen_addr) {
 
 static void *server_thread(void *arg) {
     gs_ctx_t *ctx = (gs_ctx_t *)arg;
-    gs_config_t cfg;
-    gs_ctx_snapshot(ctx, &cfg);
-    int srv = listen_socket(cfg.listen);
-    if (srv < 0) {
-        printf("同步端口监听失败: %s\n", cfg.listen);
+    gs_config_t *cfg = gs_ctx_snapshot_alloc(ctx);
+    if (!cfg) {
         return NULL;
     }
-    printf("[sync] 监听 %s\n", cfg.listen);
+    int srv = listen_socket(cfg->listen);
+    if (srv < 0) {
+        printf("同步端口监听失败: %s\n", cfg->listen);
+        free(cfg);
+        return NULL;
+    }
+    printf("[sync] 监听 %s\n", cfg->listen);
+    free(cfg);
     fflush(stdout);
     for (;;) {
         int fd = accept(srv, NULL, NULL);
@@ -596,10 +604,7 @@ static void *server_thread(void *arg) {
         }
         a->ctx = ctx;
         a->fd = fd;
-        pthread_t th;
-        if (pthread_create(&th, NULL, conn_thread, a) == 0) {
-            pthread_detach(th);
-        } else {
+        if (gs_thread_start(conn_thread, a) != 0) {
             free(a);
             close(fd);
         }
@@ -675,9 +680,12 @@ static int connect_peer(const char *addr) {
 }
 
 static int handshake_client(gs_ctx_t *ctx, int fd, char *remote_dev, size_t devsz) {
-    gs_config_t cfg;
-    gs_ctx_snapshot(ctx, &cfg);
-    send_hello(fd, &cfg);
+    gs_config_t *cfg = gs_ctx_snapshot_alloc(ctx);
+    if (!cfg) {
+        return -1;
+    }
+    send_hello(fd, cfg);
+    free(cfg);
     gs_frame_t f;
     if (frame_read(fd, &f) != 0) {
         return -1;
@@ -1266,6 +1274,13 @@ int gs_sync_run_once(gs_ctx_t *ctx) {
     }
     gs_ctx_snapshot(ctx, cfg);
 
+    // 暂停期间不提交也不拉取，等待用户恢复。
+    if (cfg->paused) {
+        free(cfg);
+        gs_ctx_end_sync(ctx);
+        return 0;
+    }
+
     apply_resolutions(ctx, cfg);
 
     for (int i = 0; i < cfg->game_count; i++) {
@@ -1288,17 +1303,11 @@ static void *sync_thread(void *arg) {
 }
 
 void gs_sync_spawn(gs_ctx_t *ctx) {
-    pthread_t th;
-    if (pthread_create(&th, NULL, sync_thread, ctx) == 0) {
-        pthread_detach(th);
-    }
+    gs_thread_start(sync_thread, ctx);
 }
 
 void gs_sync_start_server(gs_ctx_t *ctx) {
-    pthread_t th;
-    if (pthread_create(&th, NULL, server_thread, ctx) == 0) {
-        pthread_detach(th);
-    }
+    gs_thread_start(server_thread, ctx);
 }
 
 typedef struct {
@@ -1325,10 +1334,7 @@ void gs_sync_start_periodic(gs_ctx_t *ctx, int interval_secs) {
     }
     p->ctx = ctx;
     p->interval = interval_secs > 5 ? interval_secs : 5;
-    pthread_t th;
-    if (pthread_create(&th, NULL, periodic_thread, p) == 0) {
-        pthread_detach(th);
-    } else {
+    if (gs_thread_start(periodic_thread, p) != 0) {
         free(p);
     }
 }

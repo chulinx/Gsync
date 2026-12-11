@@ -17,6 +17,8 @@ typedef struct {
 
 void gs_ctx_init(gs_ctx_t *ctx);
 void gs_ctx_snapshot(gs_ctx_t *ctx, gs_config_t *out);
+/* 在堆上复制一份配置快照，避免 gs_config_t 放在小线程栈上导致溢出 */
+gs_config_t *gs_ctx_snapshot_alloc(gs_ctx_t *ctx);
 /* 尝试进入同步；已在同步中返回 0 */
 int gs_ctx_begin_sync(gs_ctx_t *ctx);
 void gs_ctx_end_sync(gs_ctx_t *ctx);

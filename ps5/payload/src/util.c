@@ -2,6 +2,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -223,4 +224,18 @@ int gs_listen_port(const char *listen) {
     }
     int port = atoi(colon + 1);
     return port > 0 && port <= 65535 ? port : 0;
+}
+
+int gs_thread_start(void *(*fn)(void *), void *arg) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    // PS5 默认线程栈偏小（约 64KB），显式给到 512KB 以容纳配置快照等结构。
+    pthread_attr_setstacksize(&attr, 512 * 1024);
+    pthread_t th;
+    int rc = pthread_create(&th, &attr, fn, arg);
+    pthread_attr_destroy(&attr);
+    if (rc == 0) {
+        pthread_detach(th);
+    }
+    return rc;
 }

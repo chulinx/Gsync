@@ -155,7 +155,8 @@ void gs_api_state_json(gs_ctx_t *ctx, sb_t *out) {
     sb_json_str(out, ctx->config_path);
     sb_append(out, ",\"state_dir\":");
     sb_json_str(out, cfg->state_dir);
-    sb_printf(out, ",\"syncing\":%s,\"games\":[", ctx->syncing ? "true" : "false");
+    sb_printf(out, ",\"syncing\":%s,\"paused\":%s,\"games\":[", ctx->syncing ? "true" : "false",
+              cfg->paused ? "true" : "false");
 
     for (int i = 0; i < cfg->game_count; i++) {
         if (i > 0) {
@@ -264,6 +265,27 @@ static void handle_peer_delete(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *re
     ok_json(resp);
 }
 
+static void handle_pause(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
+    int paused = json_get_bool(req->body, "paused", -1);
+    if (paused < 0) {
+        error_json(resp, 400, "缺少 paused");
+        return;
+    }
+    pthread_mutex_lock(&ctx->lock);
+    ctx->cfg.paused = paused;
+    int rc = gs_config_save(&ctx->cfg);
+    pthread_mutex_unlock(&ctx->lock);
+    if (rc != 0) {
+        error_json(resp, 400, "保存失败");
+        return;
+    }
+    // 恢复后立刻补一次同步，不必等下一个周期。
+    if (!paused) {
+        gs_sync_spawn(ctx);
+    }
+    ok_json(resp);
+}
+
 static void handle_resolve(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
     char game[65] = {0};
     char choose[65] = {0};
@@ -358,11 +380,22 @@ void gs_api_handle(const gs_req_t *req, gs_resp_t *resp, void *ud) {
             handle_resolve(ctx, req, resp);
             return;
         }
+        if (strcmp(req->path, "/api/pause") == 0) {
+            handle_pause(ctx, req, resp);
+            return;
+        }
         if (strcmp(req->path, "/api/pick-folder") == 0) {
             error_json(resp, 400, "当前平台请直接填写路径");
             return;
         }
         if (strcmp(req->path, "/api/sync") == 0) {
+            pthread_mutex_lock(&ctx->lock);
+            int paused = ctx->cfg.paused;
+            pthread_mutex_unlock(&ctx->lock);
+            if (paused) {
+                error_json(resp, 400, "同步已暂停，请先恢复同步");
+                return;
+            }
             gs_sync_spawn(ctx);
             ok_json(resp);
             return;

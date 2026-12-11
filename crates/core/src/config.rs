@@ -15,6 +15,9 @@ pub struct Config {
     pub security: Security,
     #[serde(default)]
     pub games: BTreeMap<String, Game>,
+    /// 暂停同步：只停止自动/手动同步，设备发现与配置页不受影响。
+    #[serde(default)]
+    pub paused: bool,
     /// 被用户移除过、不再自动发现的设备 id。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored: Vec<String>,
@@ -140,6 +143,7 @@ impl Config {
             peers: Vec::new(),
             security: Security::default(),
             games: BTreeMap::new(),
+            paused: false,
             ignored: Vec::new(),
             state: None,
             base_dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),

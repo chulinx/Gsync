@@ -21,7 +21,7 @@ typedef struct {
 
 typedef void (*gs_handler_t)(const gs_req_t *req, gs_resp_t *resp, void *ud);
 
-/* 阻塞运行，直到进程结束 */
-void gs_http_run(int port, gs_handler_t handler, void *ud);
+/* 阻塞运行；监听失败返回 -1，正常情况不会返回 */
+int gs_http_run(int port, gs_handler_t handler, void *ud);
 
 #endif

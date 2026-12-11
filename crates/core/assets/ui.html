@@ -24,6 +24,7 @@
   button:hover { border-color:var(--brand); color:var(--brand); }
   button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
   button.primary:hover { color:#fff; opacity:.92; }
+  button[aria-pressed="true"] { color:var(--warn); border-color:var(--warn); background:var(--warnbg); }
   button:disabled { opacity:.55; cursor:default; }
   input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--border);
     border-radius:var(--radius); padding:8px 12px; min-width:0; }
@@ -216,6 +217,7 @@
     <section class="view" id="view-games">
       <div class="toolbar">
         <button class="primary" id="sync">立即同步</button>
+        <button id="pause" aria-pressed="false" title="暂停后不再自动或手动同步">暂停同步</button>
         <button id="toggle-add">＋ 添加游戏</button>
       </div>
       <div class="card tip" id="remote-tips" hidden></div>
@@ -444,8 +446,25 @@ function renderStatus() {
   const t = document.getElementById("statetext");
   const meta = document.getElementById("statemeta");
   const last = state.games.reduce((m, g) => Math.max(m, g.ts || 0), 0);
+  const paused = !!state.paused;
+
+  const pauseBtn = document.getElementById("pause");
+  if (pauseBtn) {
+    pauseBtn.textContent = paused ? "恢复同步" : "暂停同步";
+    pauseBtn.setAttribute("aria-pressed", String(paused));
+  }
+  const syncBtn = document.getElementById("sync");
+  if (syncBtn) {
+    syncBtn.disabled = paused || !!state.syncing;
+    syncBtn.title = paused ? "同步已暂停，恢复后才能同步" : "";
+  }
+
   dot.className = "dot";
-  if (state.syncing) {
+  if (paused) {
+    dot.classList.add("warn");
+    t.textContent = "已暂停";
+    meta.textContent = "自动与手动同步均已暂停";
+  } else if (state.syncing) {
     dot.classList.add("busy");
     t.textContent = "正在同步…";
     meta.textContent = "";
@@ -619,6 +638,13 @@ function init() {
       document.getElementById("peer-addr").value = "";
       load(true);
     }
+  });
+
+  document.getElementById("pause").addEventListener("click", async () => {
+    const next = !(state && state.paused);
+    const r = await api("/api/pause", { paused: next });
+    status(r.error ? "操作失败：" + r.error : (next ? "已暂停同步" : "已恢复同步"));
+    if (!r.error) load(true);
   });
 
   const sync = document.getElementById("sync");

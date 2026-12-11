@@ -174,6 +174,8 @@ int gs_config_load(gs_config_t *cfg) {
             }
         } else if (strcmp(key, "listen") == 0) {
             copy_str(cfg->listen, sizeof cfg->listen, val);
+        } else if (strcmp(key, "paused") == 0) {
+            cfg->paused = val[0] == '1';
         } else if ((strcmp(key, "game") == 0) && cfg->game_count < GS_MAX_GAMES) {
             char *fields[4] = {0};
             if (split_fields(val, fields, 4) >= 3) {
@@ -228,6 +230,7 @@ int gs_config_save(const gs_config_t *cfg) {
     fprintf(f, "device_id=%s\n", cfg->id);
     fprintf(f, "device_label=%s\n", cfg->label);
     fprintf(f, "listen=%s\n", cfg->listen);
+    fprintf(f, "paused=%d\n", cfg->paused ? 1 : 0);
     for (int i = 0; i < cfg->game_count; i++) {
         const gs_game_t *g = &cfg->games[i];
         char id[260];

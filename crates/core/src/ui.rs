@@ -106,9 +106,14 @@ pub fn api(ctx: &Ctx, method: &str, path: &str, body: &str) -> ApiResponse {
             Ok(()) => ApiResponse::json(200, json!({ "ok": true })),
             Err(e) => ApiResponse::json(400, json!({ "error": e.to_string() })),
         },
+        ("POST", "/api/pause") => result(set_paused(ctx, body)),
         ("POST", "/api/sync") => {
-            sync::spawn_sync(ctx);
-            ApiResponse::json(200, json!({ "ok": true }))
+            if ctx.cfg().paused {
+                ApiResponse::json(400, json!({ "error": "同步已暂停，请先恢复同步" }))
+            } else {
+                sync::spawn_sync(ctx);
+                ApiResponse::json(200, json!({ "ok": true }))
+            }
         }
         _ => ApiResponse::json(404, json!({ "error": "not found" })),
     }
@@ -177,6 +182,7 @@ fn api_state(ctx: &Ctx) -> Result<serde_json::Value> {
         "config_path": ctx.config_path().to_string_lossy(),
         "state_dir": ctx.state.to_string_lossy(),
         "syncing": ctx.syncing(),
+        "paused": cfg.paused,
         "games": games,
     }))
 }
@@ -286,10 +292,52 @@ fn pick_folder() -> Result<String> {
         }
         Ok(path)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        // Windows 没有 osascript，用 PowerShell 调 .NET 的 FolderBrowserDialog；
+        // 独立进程能保证 STA 线程，且不会和 WebView2 的 UI 线程互相阻塞。
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = r#"
+Add-Type -AssemblyName System.Windows.Forms | Out-Null
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = '选择存档目录'
+$d.ShowNewFolderButton = $true
+if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::Out.Write($d.SelectedPath)
+} else {
+  exit 2
+}
+"#;
+        let out = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-STA", "-Command", script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .context("调用系统目录选择器失败")?;
+        if !out.status.success() {
+            bail!("已取消");
+        }
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() {
+            bail!("已取消");
+        }
+        Ok(path)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         bail!("当前平台请直接填写路径")
     }
+}
+
+/// 暂停/恢复同步；恢复时立即补一次同步，避免用户等下一个周期。
+fn set_paused(ctx: &Ctx, body: &str) -> Result<()> {
+    let v: serde_json::Value = serde_json::from_str(body).context("请求体不是合法 JSON")?;
+    let paused = v.get("paused").and_then(|x| x.as_bool()).context("缺少 paused")?;
+    ctx.update(|c| c.paused = paused)?;
+    if !paused {
+        sync::spawn_sync(ctx);
+    }
+    Ok(())
 }
 
 fn resolve(ctx: &Ctx, body: &str) -> Result<()> {

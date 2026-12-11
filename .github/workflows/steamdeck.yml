@@ -39,10 +39,15 @@ jobs:
 
       - name: 组装插件包
         run: |
-          mkdir -p steamdeck/bin
-          cp target/release/gsync steamdeck/bin/gsync
-          cd steamdeck
-          zip -r ../gsync-decky.zip plugin.json main.py dist bin
+          # Decky 要求 zip 里是 <插件目录>/plugin.json（恰好一层目录），
+          # 直接把文件放在 zip 根目录会被判定为 “No plugin.json found”。
+          rm -rf /tmp/gsync-decky
+          mkdir -p /tmp/gsync-decky/gsync/bin
+          cp steamdeck/plugin.json steamdeck/main.py steamdeck/package.json /tmp/gsync-decky/gsync/
+          cp -r steamdeck/dist /tmp/gsync-decky/gsync/dist
+          cp target/release/gsync /tmp/gsync-decky/gsync/bin/gsync
+          cd /tmp/gsync-decky
+          zip -r "$GITHUB_WORKSPACE/gsync-decky.zip" gsync
 
       - uses: actions/upload-artifact@v4
         with:
