@@ -95,6 +95,7 @@ pub fn api(ctx: &Ctx, method: &str, path: &str, body: &str) -> ApiResponse {
             Err(e) => ApiResponse::json(500, json!({ "error": e.to_string() })),
         },
         ("POST", "/api/game") => result(upsert_game(ctx, body)),
+        ("POST", "/api/game/pause") => result(set_game_paused(ctx, body)),
         ("POST", "/api/game/delete") => result(delete_game(ctx, body)),
         ("POST", "/api/peer") => result(add_peer(ctx, body)),
         ("POST", "/api/peer/delete") => result(delete_peer(ctx, body)),
@@ -224,6 +225,25 @@ fn upsert_game(ctx: &Ctx, body: &str) -> Result<()> {
     ctx.update(|c| {
         c.games.insert(id.clone(), game.clone());
     })?;
+    Ok(())
+}
+
+/// 单个游戏的暂停开关：暂停后该游戏不提交、不拉取，也不参与冲突收敛。
+fn set_game_paused(ctx: &Ctx, body: &str) -> Result<()> {
+    let v: serde_json::Value = serde_json::from_str(body).context("请求体不是合法 JSON")?;
+    let id = v.get("id").and_then(|x| x.as_str()).context("缺少 id")?.to_string();
+    let paused = v.get("paused").and_then(|x| x.as_bool()).context("缺少 paused")?;
+    if !ctx.cfg().games.contains_key(&id) {
+        bail!("未知游戏: {id}");
+    }
+    ctx.update(|c| {
+        if let Some(g) = c.games.get_mut(&id) {
+            g.enabled = !paused;
+        }
+    })?;
+    if !paused {
+        sync::spawn_sync(ctx);
+    }
     Ok(())
 }
 

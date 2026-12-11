@@ -225,6 +225,38 @@ static void handle_game_delete(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *re
     ok_json(resp);
 }
 
+static void handle_game_pause(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
+    char id[65] = {0};
+    if (!json_get_str(req->body, "id", id, sizeof id)) {
+        error_json(resp, 400, "缺少 id");
+        return;
+    }
+    int paused = json_get_bool(req->body, "paused", -1);
+    if (paused < 0) {
+        error_json(resp, 400, "缺少 paused");
+        return;
+    }
+    pthread_mutex_lock(&ctx->lock);
+    gs_game_t *game = gs_config_find_game(&ctx->cfg, id);
+    if (!game) {
+        pthread_mutex_unlock(&ctx->lock);
+        error_json(resp, 400, "未知游戏");
+        return;
+    }
+    game->enabled = !paused;
+    int rc = gs_config_save(&ctx->cfg);
+    pthread_mutex_unlock(&ctx->lock);
+    if (rc != 0) {
+        error_json(resp, 400, "保存失败");
+        return;
+    }
+    // 恢复单个游戏后立刻补一次同步。
+    if (!paused) {
+        gs_sync_spawn(ctx);
+    }
+    ok_json(resp);
+}
+
 static void handle_peer_add(gs_ctx_t *ctx, const gs_req_t *req, gs_resp_t *resp) {
     char label[65] = {0};
     char addr[64] = {0};
@@ -366,6 +398,10 @@ void gs_api_handle(const gs_req_t *req, gs_resp_t *resp, void *ud) {
         }
         if (strcmp(req->path, "/api/game/delete") == 0) {
             handle_game_delete(ctx, req, resp);
+            return;
+        }
+        if (strcmp(req->path, "/api/game/pause") == 0) {
+            handle_game_pause(ctx, req, resp);
             return;
         }
         if (strcmp(req->path, "/api/peer") == 0) {
