@@ -36,6 +36,9 @@ export CXX_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android$API-clang++"
 export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
 export RANLIB_aarch64_linux_android="$TOOLCHAIN/llvm-ranlib"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
+# Android 15/16 的 16KB 页设备要求 ELF LOAD 段按 16KB 对齐，
+# 否则系统会弹「应用不兼容」警告。
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 
 cd "$ROOT"
 rustup target add "$TARGET" >/dev/null 2>&1 || true

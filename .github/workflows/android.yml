@@ -40,14 +40,32 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
           bash scripts/build-android.sh
 
+      - name: 准备固定签名密钥（可选）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GSYNC_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GSYNC_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GSYNC_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GSYNC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gsync-release.jks"
+            {
+              echo "GSYNC_KEYSTORE=$RUNNER_TEMP/gsync-release.jks"
+              echo "GSYNC_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "GSYNC_KEY_ALIAS=${KEY_ALIAS:-gsync}"
+              echo "GSYNC_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          fi
+
       - name: 构建 APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          # release 包不是 debuggable，避免小米等系统弹「可调试应用」兼容性提示
+          ./gradlew assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: gsync-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

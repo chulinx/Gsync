@@ -19,9 +19,27 @@ android {
         }
     }
 
+    signingConfigs {
+        // 通过环境变量传入固定签名密钥，避免每次 CI 构建签名都变。
+        val keystorePath = System.getenv("GSYNC_KEYSTORE")
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("GSYNC_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("GSYNC_KEY_ALIAS") ?: "gsync"
+                keyPassword = System.getenv("GSYNC_KEY_PASSWORD")
+                    ?: System.getenv("GSYNC_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            // 有固定 keystore 时用它签名，保证后续版本可以覆盖安装；
+            // 否则退回 debug keystore（这样仍是非 debuggable 的 release 包）。
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -37,5 +55,6 @@ android {
 
 dependencies {
     // UniFFI 生成的 Kotlin 绑定依赖 JNA 做 FFI 调用。
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    // 5.15+ 才带 16KB 页对齐的 libjnidispatch.so。
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
 }
